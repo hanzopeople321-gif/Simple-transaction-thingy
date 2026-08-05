@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "1fc6cc2d-63c9-4744-8dbd-61299e99a767"
+      }
+    },
+    "android": {
+      "package": "com.hanzopeople321.expensetracker"
+    }
+  }
+}
