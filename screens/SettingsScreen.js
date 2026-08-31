@@ -1,13 +1,5 @@
-cat > screens/SettingsScreen.js << 'EOF'
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Switch,
-  Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Switch, Alert, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -19,66 +11,57 @@ const SettingsScreen = () => {
 
   const exportToCSV = async () => {
     try {
-      console.log('📤 Export started...');
-      
-      // Step 1: Get transactions
       const stored = await AsyncStorage.getItem('transactions');
-      console.log('📦 Data from storage:', stored ? 'Found' : 'None');
-      
       if (!stored) {
         Alert.alert('No Data', 'No transactions to export. Add some first!');
         return;
       }
-
       const transactions = JSON.parse(stored);
-      console.log('📊 Transactions count:', transactions.length);
-      
       if (transactions.length === 0) {
         Alert.alert('No Data', 'No transactions to export. Add some first!');
         return;
       }
 
-      // Step 2: Create CSV
       const headers = ['Date', 'Amount', 'Description', 'Reason'];
-      const csvRows = [];
-      csvRows.push(headers.join(','));
-
-      for (const transaction of transactions) {
-        const date = transaction.date || '';
-        const amount = (transaction.amount || 0).toFixed(2);
-        const description = `"${(transaction.description || '').replace(/"/g, '""')}"`;
-        const reason = `"${(transaction.reason || '').replace(/"/g, '""')}"`;
+      const csvRows = [headers.join(',')];
+      for (const t of transactions) {
+        const date = t.date || '';
+        const amount = (t.amount || 0).toFixed(2);
+        const description = `"${(t.description || '').replace(/"/g, '""')}"`;
+        const reason = `"${(t.reason || '').replace(/"/g, '""')}"`;
         csvRows.push([date, amount, description, reason].join(','));
       }
-
       const csvString = csvRows.join('\n');
-      console.log('📝 CSV created, length:', csvString.length);
 
-      // Step 3: Save to file
-      const fileName = `transactions_${new Date().toISOString().split('T')[0]}.csv`;
-      const fileUri = FileSystem.documentDirectory + fileName;
-      console.log('💾 Saving to:', fileUri);
-      
-      await FileSystem.writeAsStringAsync(fileUri, csvString, {
-        encoding: FileSystem.EncodingType.UTF8,
-      });
-      console.log('✅ File saved successfully!');
-
-      // Step 4: Share the file
-      console.log('📤 Sharing file...');
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(fileUri, {
-          mimeType: 'text/csv',
-          dialogTitle: 'Export Transactions',
-          UTI: 'public.comma-separated-values-text',
-        });
-        console.log('✅ Share dialog opened!');
+      if (Platform.OS === 'web') {
+        const blob = new Blob([csvString], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `transactions_${new Date().toISOString().split('T')[0]}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        Alert.alert('Success', 'CSV file downloaded! Check your Downloads folder.');
       } else {
-        Alert.alert('Error', 'Sharing is not available on this device.');
+        const fileName = `transactions_${new Date().toISOString().split('T')[0]}.csv`;
+        const fileUri = FileSystem.documentDirectory + fileName;
+        await FileSystem.writeAsStringAsync(fileUri, csvString, {
+          encoding: FileSystem.EncodingType.UTF8,
+        });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(fileUri, {
+            mimeType: 'text/csv',
+            dialogTitle: 'Export Transactions',
+            UTI: 'public.comma-separated-values-text',
+          });
+        } else {
+          Alert.alert('Error', 'Sharing is not available on this device.');
+        }
       }
-
     } catch (error) {
-      console.error('❌ Export error:', error);
+      console.error('Export error:', error);
       Alert.alert('Error', 'Failed to export data: ' + error.message);
     }
   };
@@ -87,12 +70,8 @@ const SettingsScreen = () => {
     Alert.alert('Clear All Data', 'Delete all transactions? This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear All', style: 'destructive', onPress: async () => {
-          try { 
-            await AsyncStorage.clear(); 
-            Alert.alert('Success', 'All data cleared'); 
-          } catch (error) { 
-            Alert.alert('Error', 'Failed to clear data'); 
-          }
+          try { await AsyncStorage.clear(); Alert.alert('Success', 'All data cleared'); } 
+          catch (error) { Alert.alert('Error', 'Failed to clear data'); }
         }
       }
     ]);
@@ -102,43 +81,24 @@ const SettingsScreen = () => {
     <View style={styles.container}>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Notifications</Text>
-        <View style={styles.item}>
-          <Text style={styles.label}>Enable Notifications</Text>
-          <Switch value={notifications} onValueChange={setNotifications} trackColor={{ false: '#767577', true: '#007AFF' }} />
-        </View>
-        <View style={styles.item}>
-          <Text style={styles.label}>Auto-detect from DBS App</Text>
-          <Switch value={autoDetect} onValueChange={setAutoDetect} trackColor={{ false: '#767577', true: '#007AFF' }} />
-        </View>
+        <View style={styles.item}><Text style={styles.label}>Enable Notifications</Text><Switch value={notifications} onValueChange={setNotifications} trackColor={{ false: '#767577', true: '#007AFF' }} /></View>
+        <View style={styles.item}><Text style={styles.label}>Auto-detect from DBS App</Text><Switch value={autoDetect} onValueChange={setAutoDetect} trackColor={{ false: '#767577', true: '#007AFF' }} /></View>
       </View>
-
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Data Management</Text>
         <TouchableOpacity style={styles.item} onPress={exportToCSV}>
-          <Text style={styles.label}>Export Data (CSV)</Text>
-          <Icon name="file-download" size={24} color="#007AFF" />
+          <Text style={styles.label}>Export Data (CSV)</Text><Icon name="file-download" size={24} color="#007AFF" />
         </TouchableOpacity>
         <TouchableOpacity style={styles.item} onPress={clearAllData}>
-          <Text style={[styles.label, styles.danger]}>Clear All Data</Text>
-          <Icon name="delete" size={24} color="#FF3B30" />
+          <Text style={[styles.label, styles.danger]}>Clear All Data</Text><Icon name="delete" size={24} color="#FF3B30" />
         </TouchableOpacity>
       </View>
-
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>About</Text>
-        <View style={styles.item}>
-          <Text style={styles.label}>Version</Text>
-          <Text style={styles.version}>1.0.0</Text>
-        </View>
-        <TouchableOpacity style={styles.item}>
-          <Text style={styles.label}>Privacy Policy</Text>
-          <Icon name="chevron-right" size={24} color="#999" />
-        </TouchableOpacity>
+        <View style={styles.item}><Text style={styles.label}>Version</Text><Text style={styles.version}>1.0.0</Text></View>
+        <TouchableOpacity style={styles.item}><Text style={styles.label}>Privacy Policy</Text><Icon name="chevron-right" size={24} color="#999" /></TouchableOpacity>
       </View>
-
-      <TouchableOpacity style={styles.help}>
-        <Text style={styles.helpText}>Need Help? Contact Support</Text>
-      </TouchableOpacity>
+      <TouchableOpacity style={styles.help}><Text style={styles.helpText}>Need Help? Contact Support</Text></TouchableOpacity>
     </View>
   );
 };
@@ -156,4 +116,3 @@ const styles = StyleSheet.create({
 });
 
 export default SettingsScreen;
-EOF
