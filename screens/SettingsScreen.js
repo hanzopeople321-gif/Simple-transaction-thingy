@@ -1,3 +1,4 @@
+cat > screens/SettingsScreen.js << 'EOF'
 import React, { useState } from 'react';
 import {
   View,
@@ -18,56 +19,66 @@ const SettingsScreen = () => {
 
   const exportToCSV = async () => {
     try {
-      // Get transactions from storage
+      console.log('📤 Export started...');
+      
+      // Step 1: Get transactions
       const stored = await AsyncStorage.getItem('transactions');
+      console.log('📦 Data from storage:', stored ? 'Found' : 'None');
+      
       if (!stored) {
-        Alert.alert('No Data', 'No transactions to export.');
+        Alert.alert('No Data', 'No transactions to export. Add some first!');
         return;
       }
 
       const transactions = JSON.parse(stored);
+      console.log('📊 Transactions count:', transactions.length);
+      
       if (transactions.length === 0) {
-        Alert.alert('No Data', 'No transactions to export.');
+        Alert.alert('No Data', 'No transactions to export. Add some first!');
         return;
       }
 
-      // Create CSV with headers
+      // Step 2: Create CSV
       const headers = ['Date', 'Amount', 'Description', 'Reason'];
       const csvRows = [];
       csvRows.push(headers.join(','));
 
-      // Add each transaction
       for (const transaction of transactions) {
         const date = transaction.date || '';
         const amount = (transaction.amount || 0).toFixed(2);
         const description = `"${(transaction.description || '').replace(/"/g, '""')}"`;
         const reason = `"${(transaction.reason || '').replace(/"/g, '""')}"`;
-        
         csvRows.push([date, amount, description, reason].join(','));
       }
 
       const csvString = csvRows.join('\n');
+      console.log('📝 CSV created, length:', csvString.length);
 
-      // Save to file
+      // Step 3: Save to file
       const fileName = `transactions_${new Date().toISOString().split('T')[0]}.csv`;
       const fileUri = FileSystem.documentDirectory + fileName;
+      console.log('💾 Saving to:', fileUri);
+      
       await FileSystem.writeAsStringAsync(fileUri, csvString, {
         encoding: FileSystem.EncodingType.UTF8,
       });
+      console.log('✅ File saved successfully!');
 
-      // Share the file
+      // Step 4: Share the file
+      console.log('📤 Sharing file...');
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           mimeType: 'text/csv',
           dialogTitle: 'Export Transactions',
           UTI: 'public.comma-separated-values-text',
         });
+        console.log('✅ Share dialog opened!');
       } else {
         Alert.alert('Error', 'Sharing is not available on this device.');
       }
 
     } catch (error) {
-      console.error('Export error:', error);
+      console.error('❌ Export error:', error);
       Alert.alert('Error', 'Failed to export data: ' + error.message);
     }
   };
@@ -103,13 +114,10 @@ const SettingsScreen = () => {
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Data Management</Text>
-        
-        {/* NEW: Export CSV Button */}
         <TouchableOpacity style={styles.item} onPress={exportToCSV}>
           <Text style={styles.label}>Export Data (CSV)</Text>
           <Icon name="file-download" size={24} color="#007AFF" />
         </TouchableOpacity>
-        
         <TouchableOpacity style={styles.item} onPress={clearAllData}>
           <Text style={[styles.label, styles.danger]}>Clear All Data</Text>
           <Icon name="delete" size={24} color="#FF3B30" />
@@ -148,3 +156,4 @@ const styles = StyleSheet.create({
 });
 
 export default SettingsScreen;
+EOF
