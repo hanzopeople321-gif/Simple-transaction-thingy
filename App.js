@@ -3,7 +3,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import { Text } from 'react-native';
+
 import HomeScreen from './screens/HomeScreen';
 import AddExpenseScreen from './screens/AddExpenseScreen';
 import ReimbursementScreen from './screens/ReimbursementScreen';
@@ -46,18 +47,34 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <NavigationContainer>
-        <Tab.Navigator screenOptions={({ route }) => ({
-          tabBarIcon: ({ color, size }) => {
-            const icons = { Home: 'home', Add: 'add-circle', Reimbursements: 'payments', Settings: 'settings' };
-            return <Icon name={icons[route.name]} size={size} color={color} />;
-          },
-          tabBarActiveTintColor: '#007AFF',
-          tabBarInactiveTintColor: 'gray',
-        })}>
-          <Tab.Screen name="Home">{() => <HomeScreen transactions={transactions} updateTransaction={updateTransaction} />}</Tab.Screen>
-          <Tab.Screen name="Add">{() => <AddExpenseScreen addTransaction={addTransaction} />}</Tab.Screen>
-          <Tab.Screen name="Reimbursements">{() => <ReimbursementScreen transactions={transactions} updateTransaction={updateTransaction} />}</Tab.Screen>
-          <Tab.Screen name="Settings">{() => <SettingsScreen />}</Tab.Screen>
+        <Tab.Navigator
+          screenOptions={({ route }) => ({
+            tabBarIcon: ({ focused, size }) => {
+              const emojis = {
+                Home: '🏠',
+                Add: '➕',
+                Reimbursements: '💰',
+                Settings: '⚙️'
+              };
+              return <Text style={{ fontSize: size + 4, opacity: focused ? 1 : 0.6 }}>{emojis[route.name]}</Text>;
+            },
+            tabBarActiveTintColor: '#007AFF',
+            tabBarInactiveTintColor: 'gray',
+            tabBarLabelStyle: { fontSize: 12, fontWeight: '500' },
+          })}
+        >
+          <Tab.Screen name="Home">
+            {() => <HomeScreen transactions={transactions} updateTransaction={updateTransaction} />}
+          </Tab.Screen>
+          <Tab.Screen name="Add">
+            {() => <AddExpenseScreen addTransaction={addTransaction} />}
+          </Tab.Screen>
+          <Tab.Screen name="Reimbursements">
+            {() => <ReimbursementScreen transactions={transactions} updateTransaction={updateTransaction} />}
+          </Tab.Screen>
+          <Tab.Screen name="Settings">
+            {() => <SettingsScreen />}
+          </Tab.Screen>
         </Tab.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>

@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Switch, Alert, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Switch,
+  Alert,
+  Platform,
+  Share,
+} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -13,28 +22,29 @@ const SettingsScreen = () => {
     try {
       const stored = await AsyncStorage.getItem('transactions');
       if (!stored) {
-        Alert.alert('No Data', 'No transactions to export. Add some first!');
-        return;
-      }
-      const transactions = JSON.parse(stored);
-      if (transactions.length === 0) {
-        Alert.alert('No Data', 'No transactions to export. Add some first!');
+        Alert.alert('No Data', 'No transactions to export.');
         return;
       }
 
-      const headers = ['Date', 'Amount', 'Description', 'Reason'];
-      const csvRows = [headers.join(',')];
+      const transactions = JSON.parse(stored);
+      if (transactions.length === 0) {
+        Alert.alert('No Data', 'No transactions to export.');
+        return;
+      }
+
+      // Build CSV string
+      let csv = 'Date,Amount,Description,Reason\n';
       for (const t of transactions) {
         const date = t.date || '';
         const amount = (t.amount || 0).toFixed(2);
         const description = `"${(t.description || '').replace(/"/g, '""')}"`;
         const reason = `"${(t.reason || '').replace(/"/g, '""')}"`;
-        csvRows.push([date, amount, description, reason].join(','));
+        csv += `${date},${amount},${description},${reason}\n`;
       }
-      const csvString = csvRows.join('\n');
 
+      // For Web: Download directly
       if (Platform.OS === 'web') {
-        const blob = new Blob([csvString], { type: 'text/csv' });
+        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -43,26 +53,43 @@ const SettingsScreen = () => {
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
-        Alert.alert('Success', 'CSV file downloaded! Check your Downloads folder.');
-      } else {
+        Alert.alert('Success', 'CSV downloaded!');
+        return;
+      }
+
+      // For Mobile: Save and share
+      try {
         const fileName = `transactions_${new Date().toISOString().split('T')[0]}.csv`;
         const fileUri = FileSystem.documentDirectory + fileName;
-        await FileSystem.writeAsStringAsync(fileUri, csvString, {
-          encoding: FileSystem.EncodingType.UTF8,
+        
+        // Add BOM for UTF-8
+        const csvWithBOM = '\uFEFF' + csv;
+        
+        await FileSystem.writeAsStringAsync(fileUri, csvWithBOM, {
+          encoding: 'utf8',
         });
+
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(fileUri, {
             mimeType: 'text/csv',
             dialogTitle: 'Export Transactions',
-            UTI: 'public.comma-separated-values-text',
           });
         } else {
-          Alert.alert('Error', 'Sharing is not available on this device.');
+          await Share.share({
+            message: csv,
+            title: 'Export Transactions',
+          });
         }
+      } catch (fileError) {
+        // Fallback: Share as text
+        await Share.share({
+          message: csv,
+          title: 'Export Transactions',
+        });
       }
+
     } catch (error) {
-      console.error('Export error:', error);
-      Alert.alert('Error', 'Failed to export data: ' + error.message);
+      Alert.alert('Error', 'Failed to export: ' + error.message);
     }
   };
 
@@ -70,35 +97,66 @@ const SettingsScreen = () => {
     Alert.alert('Clear All Data', 'Delete all transactions? This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear All', style: 'destructive', onPress: async () => {
-          try { await AsyncStorage.clear(); Alert.alert('Success', 'All data cleared'); } 
-          catch (error) { Alert.alert('Error', 'Failed to clear data'); }
+          try { 
+            await AsyncStorage.clear(); 
+            Alert.alert('Success', 'All data cleared'); 
+          } catch (error) { 
+            Alert.alert('Error', 'Failed to clear data'); 
+          }
         }
       }
     ]);
+  };
+
+  const showPrivacyPolicy = () => {
+    Alert.alert(
+      'Privacy Policy',
+      'We have no guarantee of any privacy once you have downloaded our app :)',
+      [{ text: 'OK', style: 'default' }]
+    );
   };
 
   return (
     <View style={styles.container}>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Notifications</Text>
-        <View style={styles.item}><Text style={styles.label}>Enable Notifications</Text><Switch value={notifications} onValueChange={setNotifications} trackColor={{ false: '#767577', true: '#007AFF' }} /></View>
-        <View style={styles.item}><Text style={styles.label}>Auto-detect from DBS App</Text><Switch value={autoDetect} onValueChange={setAutoDetect} trackColor={{ false: '#767577', true: '#007AFF' }} /></View>
+        <View style={styles.item}>
+          <Text style={styles.label}>Enable Notifications</Text>
+          <Switch value={notifications} onValueChange={setNotifications} trackColor={{ false: '#767577', true: '#007AFF' }} />
+        </View>
+        <View style={styles.item}>
+          <Text style={styles.label}>Auto-detect from DBS App</Text>
+          <Switch value={autoDetect} onValueChange={setAutoDetect} trackColor={{ false: '#767577', true: '#007AFF' }} />
+        </View>
       </View>
+
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Data Management</Text>
         <TouchableOpacity style={styles.item} onPress={exportToCSV}>
-          <Text style={styles.label}>Export Data (CSV)</Text><Icon name="file-download" size={24} color="#007AFF" />
+          <Text style={styles.label}>Export Data (CSV)</Text>
+          <Icon name="file-download" size={24} color="#007AFF" />
         </TouchableOpacity>
         <TouchableOpacity style={styles.item} onPress={clearAllData}>
-          <Text style={[styles.label, styles.danger]}>Clear All Data</Text><Icon name="delete" size={24} color="#FF3B30" />
+          <Text style={[styles.label, styles.danger]}>Clear All Data</Text>
+          <Icon name="delete" size={24} color="#FF3B30" />
         </TouchableOpacity>
       </View>
+
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>About</Text>
-        <View style={styles.item}><Text style={styles.label}>Version</Text><Text style={styles.version}>1.0.0</Text></View>
-        <TouchableOpacity style={styles.item}><Text style={styles.label}>Privacy Policy</Text><Icon name="chevron-right" size={24} color="#999" /></TouchableOpacity>
+        <View style={styles.item}>
+          <Text style={styles.label}>Version</Text>
+          <Text style={styles.version}>1.1.1</Text>
+        </View>
+        <TouchableOpacity style={styles.item} onPress={showPrivacyPolicy}>
+          <Text style={styles.label}>Privacy Policy</Text>
+          <Icon name="chevron-right" size={24} color="#999" />
+        </TouchableOpacity>
       </View>
-      <TouchableOpacity style={styles.help}><Text style={styles.helpText}>Need Help? Contact Support</Text></TouchableOpacity>
+
+      <TouchableOpacity style={styles.help}>
+        <Text style={styles.helpText}>Need Help? Contact Support</Text>
+      </TouchableOpacity>
     </View>
   );
 };
@@ -110,7 +168,7 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
   label: { fontSize: 16, color: '#333' },
   danger: { color: '#FF3B30' },
-  version: { fontSize: 16, color: '#999' },
+  version: { fontSize: 16, fontWeight: 'bold', color: '#007AFF' },
   help: { backgroundColor: '#007AFF', padding: 16, borderRadius: 12, alignItems: 'center', marginTop: 20 },
   helpText: { color: '#fff', fontSize: 16, fontWeight: '500' },
 });
